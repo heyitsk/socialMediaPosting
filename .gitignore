@@ -30,3 +30,6 @@ CLAUDE.md
 .claude/worktrees/
 # production env files, written on the server by deploy/deploy.sh
 deploy/backend.env
+
+# Private session notes; keep out of the public repo
+history.md
