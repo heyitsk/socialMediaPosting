@@ -49,6 +49,7 @@ services:
       DATABASE_URL: postgresql://smposting:${POSTGRES_PASSWORD:?}@postgres:5432/smposting
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?}
       PUBLIC_BACKEND_URL: https://app.${DOMAIN}
       FRONTEND_URL: https://app.${DOMAIN}
       # Straight to n8n over the Docker network, not through Caddy.
@@ -82,16 +83,33 @@ services:
     logging: *logging
 
   redis:
-    image: redis:8.0
+    # Pinned to a patch release and digest. 8.0 is end-of-life and has unpatched
+    # RCE CVEs. To update, take the new tag's digest from
+    # `docker buildx imagetools inspect redis:<tag>` and change both
+    # this file and backend/docker-compose.yml.
+    image: redis:8.2.13@sha256:af882a19a8c1a631440473ac3442aa399d0c3440a8f2634e74f3e8926d8038a8
     restart: unless-stopped
     # appendonly: write every change to disk, so scheduled posts (delayed
     # BullMQ jobs) survive a restart. noeviction: BullMQ requires that Redis
     # never silently drops keys when memory is full.
-    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec", "--maxmemory-policy", "noeviction"]
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --maxmemory-policy
+      - noeviction
+      - --requirepass
+      - ${REDIS_PASSWORD:?}
+    environment:
+      # redis-cli logs in with this, for the healthcheck and manual use.
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?}
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      # grep, because redis-cli exits 0 even when the server answers NOAUTH.
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
       interval: 10s
       timeout: 5s
       retries: 5
