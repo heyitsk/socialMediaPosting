@@ -103,6 +103,7 @@ echo
 echo "== Generated secrets"
 generated compose/POSTGRES_PASSWORD "openssl rand -hex 32"
 generated compose/N8N_DB_PASSWORD "openssl rand -hex 32"
+generated compose/REDIS_PASSWORD "openssl rand -hex 32"
 generated compose/N8N_ENCRYPTION_KEY "openssl rand -hex 32"
 generated compose/N8N_CALLBACK_SECRET "openssl rand -hex 32"
 generated backend/TOKEN_ENCRYPTION_KEY_V1 "openssl rand -base64 32"
@@ -113,7 +114,7 @@ ask compose/DOMAIN "Domain (no https://, no app.)" "postuploaders.com"
 ask compose/ACME_EMAIL "Email for Let's Encrypt certificate warnings"
 ask backend/S3_MEDIA_BUCKET "Media bucket" "smposting-media-675474620265-ap-south-1"
 ask backend/AWS_REGION "AWS region" "$AWS_REGION"
-ask backend/POSTING_LIMITS_PROFILE "Posting limits (dev while Meta is in Development mode)" "dev"
+ask backend/POSTING_LIMITS_PROFILE "Posting limits (standard, or dev for half the caps while Meta is in Development mode)" "standard"
 
 echo
 echo "== Meta app (Facebook, Instagram, Threads)"
