@@ -1,6 +1,7 @@
 import { metrics } from "@opentelemetry/api";
 import type { Queue } from "bullmq";
 import { BullMQOtel } from "bullmq-otel";
+import { logRedisErrors } from "../lib/redis-errors";
 import { currentTraceparent, linkActiveSpanTo } from "../lib/tracing";
 
 // Passed as `telemetry` to every Queue and Worker (websitePlan.md §14.5):
@@ -45,6 +46,8 @@ metrics
     }
   });
 
-export function observeQueueDepth(queue: Queue): void {
+// Call for every queue: reports its depth and logs its Redis errors.
+export function observeQueue(queue: Queue): void {
   observedQueues.push(queue);
+  logRedisErrors(queue, `queue:${queue.name}`);
 }

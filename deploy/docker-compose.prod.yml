@@ -13,6 +13,9 @@ x-logging: &logging
   options:
     max-size: "10m"
     max-file: "3"
+    # Writes the service name into every log line, which is how Alloy knows
+    # whose line it is without access to the Docker socket.
+    labels: com.docker.compose.service
 
 services:
   # The only service reachable from the internet.
@@ -145,11 +148,56 @@ services:
       CALLBACK_SECRET: ${N8N_CALLBACK_SECRET:?}
       N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
       NODE_FUNCTION_ALLOW_BUILTIN: https
+      # JSON lines carry a level, so errors can be told apart in Grafana.
+      N8N_LOG_FORMAT: json
+      # Tracing: n8n continues the traceparent the backend sends with each
+      # dispatch and adds a span per node. Alloy forwards it to Grafana Cloud.
+      # n8n runs fine if Alloy is down; those spans are just lost.
+      N8N_OTEL_ENABLED: "true"
+      N8N_OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4318
+      N8N_OTEL_EXPORTER_SERVICE_NAME: smposting-n8n
     volumes:
       - n8n_data:/home/node/.n8n
     depends_on:
       postgres:
         condition: service_healthy
+    logging: *logging
+
+  # Ships every container's logs and n8n's traces to Grafana Cloud. Nothing
+  # depends on it, and it publishes no ports. Config: infra/alloy/config.alloy.
+  alloy:
+    image: grafana/alloy:v1.20.1@sha256:2aa2099af76c0098d4af7a4d6e48f86cb66dc1a000222ad927a1c67c6542d13f
+    restart: unless-stopped
+    command:
+      - run
+      - /etc/alloy/config.alloy
+      - --storage.path=/alloy-data
+      - --disable-reporting
+    # Only the Grafana Cloud endpoint and token, written by deploy.sh. Not
+    # backend.env: Alloy has no use for the app's other secrets. Optional, so
+    # a missing file can't block a deploy of the app.
+    env_file:
+      - path: alloy.env
+        required: false
+    environment:
+      # Go frees memory harder near this; the hard limit is below.
+      GOMEMLIMIT: 250MiB
+      # Changes with the config file, so a deploy recreates the container.
+      ALLOY_CONFIG_HASH: ${ALLOY_CONFIG_HASH:-}
+    # Root, to read Docker's log files, but with every privilege removed.
+    user: "0:0"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    # On an overrun only Alloy is killed and restarted, never the app.
+    mem_limit: 300m
+    memswap_limit: 300m
+    cpus: 0.5
+    volumes:
+      - ../infra/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/lib/docker/containers:/var/log/containers:ro
+      # How far each log has been read, so a restart neither repeats nor skips.
+      - alloy_data:/alloy-data
     logging: *logging
 
 volumes:
@@ -158,3 +206,4 @@ volumes:
   postgres_data:
   redis_data:
   n8n_data:
+  alloy_data:

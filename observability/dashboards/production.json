@@ -2464,12 +2464,202 @@
     },
     {
       "type": "row",
-      "title": "Logs",
+      "title": "Services",
       "collapsed": false,
       "panels": [],
       "gridPos": {
         "x": 0,
         "y": 76,
+        "w": 24,
+        "h": 1
+      },
+      "id": 40
+    },
+    {
+      "type": "timeseries",
+      "title": "Warnings and errors by service",
+      "description": "Which service is complaining. Pick it under Service at the top to read its lines below.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${loki}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "sum by (service_name) (count_over_time({service_name=~\"smposting-(backend|caddy|n8n|postgres|redis)\"} | deployment_environment_name=~\"$env\" | severity_text=~\"WARN|ERROR|FATAL\" [$__interval]))",
+          "legendFormat": "{{service_name}}",
+          "refId": "A",
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 1,
+            "fillOpacity": 80,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisSoftMin": 0,
+            "barAlignment": 0,
+            "gradientMode": "none",
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "axisBorderShow": false,
+            "lineInterpolation": "linear"
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "interval": "5m",
+      "gridPos": {
+        "x": 0,
+        "y": 77,
+        "w": 18,
+        "h": 8
+      },
+      "id": 41
+    },
+    {
+      "type": "stat",
+      "title": "Container logs being read",
+      "description": "Log files Alloy is following: one per running service. No data means Alloy is down or cannot reach Grafana Cloud, and the panels here are missing logs.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum(smposting_alloy_log_files)",
+          "legendFormat": "files",
+          "refId": "A",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [],
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "showPercentChange": false,
+        "wideLayout": true,
+        "text": {
+          "valueSize": 36
+        }
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 77,
+        "w": 6,
+        "h": 8
+      },
+      "id": 42
+    },
+    {
+      "type": "logs",
+      "title": "Logs by service",
+      "description": "Postgres, Redis, n8n and Caddy container logs, plus the backend's. Match them to a failed trace by time.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${loki}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "{service_name=~\"smposting-($service)\"} | deployment_environment_name=~\"$env\" |~ \"(?i)$search\" | line_format \"{{.service_name}} {{.severity_text}} {{__line__}} {{.exception_message}}\"",
+          "refId": "A",
+          "legendFormat": "",
+          "queryType": "range",
+          "maxLines": 500
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "prettifyLogMessage": false,
+        "showCommonLabels": false,
+        "showLabels": false
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 85,
+        "w": 24,
+        "h": 12
+      },
+      "id": 43
+    },
+    {
+      "type": "row",
+      "title": "Logs",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 97,
         "w": 24,
         "h": 1
       },
@@ -2596,7 +2786,7 @@
       "interval": "5m",
       "gridPos": {
         "x": 0,
-        "y": 77,
+        "y": 98,
         "w": 24,
         "h": 6
       },
@@ -2635,7 +2825,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 83,
+        "y": 104,
         "w": 24,
         "h": 9
       },
@@ -2674,7 +2864,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 92,
+        "y": 113,
         "w": 24,
         "h": 12
       },
@@ -2687,7 +2877,7 @@
       "panels": [],
       "gridPos": {
         "x": 0,
-        "y": 104,
+        "y": 125,
         "w": 24,
         "h": 1
       },
@@ -2724,7 +2914,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 105,
+        "y": 126,
         "w": 24,
         "h": 8
       },
@@ -2761,7 +2951,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 113,
+        "y": 134,
         "w": 24,
         "h": 8
       },
@@ -2798,7 +2988,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 121,
+        "y": 142,
         "w": 24,
         "h": 8
       },
@@ -2862,6 +3052,52 @@
           "text": "All",
           "value": "$__all"
         }
+      },
+      {
+        "name": "service",
+        "label": "Service",
+        "type": "custom",
+        "query": "backend,caddy,n8n,postgres,redis",
+        "includeAll": true,
+        "allValue": "backend|caddy|n8n|postgres|redis",
+        "multi": false,
+        "hide": 0,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "All",
+            "value": "$__all"
+          },
+          {
+            "selected": false,
+            "text": "backend",
+            "value": "backend"
+          },
+          {
+            "selected": false,
+            "text": "caddy",
+            "value": "caddy"
+          },
+          {
+            "selected": false,
+            "text": "n8n",
+            "value": "n8n"
+          },
+          {
+            "selected": false,
+            "text": "postgres",
+            "value": "postgres"
+          },
+          {
+            "selected": false,
+            "text": "redis",
+            "value": "redis"
+          }
+        ]
       },
       {
         "name": "search",

@@ -6,6 +6,7 @@ import { type Job, Worker } from "bullmq";
 import { prisma } from "../db/client";
 import { logger } from "../lib/logger";
 import { isVideoType } from "../lib/media-files";
+import { logRedisErrors } from "../lib/redis-errors";
 import { type Rect, type RenditionSpec, renderImage, renderVideo } from "../lib/render";
 import { presignDownload, putObject, readObject } from "../lib/s3";
 import { withRootSpan } from "../lib/tracing";
@@ -115,6 +116,7 @@ export function startRenderWorker(): Worker<RenderJobData> {
     concurrency: CONCURRENCY,
     telemetry,
   });
+  logRedisErrors(worker, `worker:${worker.name}`);
   worker.on("failed", (job, err) => {
     if (!job) return;
     logger.error(
