@@ -330,9 +330,76 @@
       },
       "annotations": {
         "summary": "{{ $labels.platform }}: account paused for 24 h after Meta's spam check (code 368)",
-        "description": "Meta blocked a post as spam. The account is paused for 24 h and its waiting posts were failed (websitePlan.md \u00a713). Look at what was sent just before: duplicate captions, many posts in a short time, or links Meta flags.",
+        "description": "Meta blocked a post as spam. The account is paused for 24 h and its waiting posts were failed (websitePlan.md §13). Look at what was sent just before: duplicate captions, many posts in a short time, or links Meta flags.",
         "__dashboardUid__": "smposting-publishing",
         "__panelId__": "5"
+      },
+      "notification_settings": {
+        "receiver": "smposting-email"
+      }
+    },
+    {
+      "uid": "smposting-log-shipping-stopped",
+      "title": "Service logs stopped reaching Grafana",
+      "condition": "C",
+      "data": [
+        {
+          "refId": "A",
+          "datasourceUid": "${PROMETHEUS_UID}",
+          "relativeTimeRange": {
+            "from": 600,
+            "to": 0
+          },
+          "model": {
+            "refId": "A",
+            "expr": "absent_over_time((sum(smposting_alloy_log_files) > 0)[10m:1m])",
+            "instant": true,
+            "range": false,
+            "intervalMs": 1000,
+            "maxDataPoints": 43200
+          }
+        },
+        {
+          "refId": "C",
+          "datasourceUid": "__expr__",
+          "relativeTimeRange": {
+            "from": 0,
+            "to": 0
+          },
+          "model": {
+            "refId": "C",
+            "type": "threshold",
+            "expression": "A",
+            "datasource": {
+              "type": "__expr__",
+              "uid": "__expr__"
+            },
+            "conditions": [
+              {
+                "evaluator": {
+                  "type": "gt",
+                  "params": [
+                    0
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "noDataState": "OK",
+      "execErrState": "Error",
+      "for": "5m",
+      "isPaused": false,
+      "labels": {
+        "team": "smposting",
+        "severity": "warning"
+      },
+      "annotations": {
+        "summary": "No container logs or n8n traces from production for 10 min",
+        "description": "Alloy on the app server is down, can't reach Grafana Cloud, or can't read Docker's log files. The app itself may be fine: check /health/ready. On the server: docker compose -f docker-compose.prod.yml logs alloy.",
+        "__dashboardUid__": "smposting-production",
+        "__panelId__": "42"
       },
       "notification_settings": {
         "receiver": "smposting-email"

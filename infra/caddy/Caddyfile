@@ -31,7 +31,7 @@ app.{$DOMAIN} {
 	# Backend: every API route, including the OAuth callbacks and the n8n
 	# callback. Caddy sets X-Forwarded-For to the real client IP, which the
 	# rate limiter reads (middleware/rate-limit.ts).
-	@backend path /api/* /health
+	@backend path /api/* /health /health/ready
 	handle @backend {
 		reverse_proxy backend:4000
 	}

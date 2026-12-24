@@ -4,6 +4,7 @@ import { isPostablePlatform, reconnectReason } from "../lib/capabilities";
 import { logger } from "../lib/logger";
 import { postsDeadlineHits, postsDispatched } from "../lib/metrics";
 import { pausedFailureMessage } from "../lib/posting-limits";
+import { logRedisErrors } from "../lib/redis-errors";
 import { withRootSpan } from "../lib/tracing";
 import { mediaForDispatch } from "../service/media";
 import { dispatchPost } from "../service/n8n";
@@ -221,6 +222,7 @@ export function startPublishWorker(): Worker<PublishJobData> {
     },
     { connection: redisConnection(), concurrency: CONCURRENCY, telemetry },
   );
+  logRedisErrors(worker, `worker:${worker.name}`);
   worker.on("failed", (job, err) => logger.error({ jobId: job?.id, err }, "publish job crashed"));
   return worker;
 }

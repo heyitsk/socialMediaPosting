@@ -13,7 +13,7 @@ import {
 
 const tracer = trace.getTracer("smposting-backend");
 
-function endWithError(span: Span, err: unknown): void {
+export function endWithError(span: Span, err: unknown): void {
   span.recordException(err instanceof Error ? err : new Error(String(err)));
   span.setStatus({ code: SpanStatusCode.ERROR });
 }
