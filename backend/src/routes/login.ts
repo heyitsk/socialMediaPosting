@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
-import { upsertUserFromGoogle } from "../db/users";
+import { AccountRevokedError, upsertUserFromGoogle } from "../db/users";
 import { env } from "../lib/env";
 import { buildLoginUrl, exchangeLoginCode, randomToken, verifyIdToken } from "../lib/google-login";
 import { logger } from "../lib/logger";
@@ -106,6 +106,9 @@ loginRoute.get("/google/callback", async (c) => {
 
     return c.redirect(`${env.FRONTEND_URL}${record.next}`);
   } catch (err) {
+    if (err instanceof AccountRevokedError) {
+      return c.redirect(loginError("login_revoked"));
+    }
     // Message only — never log the code, state or id_token.
     logger.error(
       { reason: err instanceof Error ? err.message : String(err) },

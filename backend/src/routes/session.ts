@@ -1,8 +1,10 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { HTTPException } from "hono/http-exception";
 import { prisma } from "../db/client";
+import { getActiveStaff } from "../db/staff";
 import { destroyAllSessions, destroySession } from "../lib/session";
 import { type AuthEnv, requireAuth } from "../middleware/auth";
+import { nullablePlatformRoleSchema } from "./platform-role";
 import { workspaceSummarySchema } from "./workspaces";
 
 const meSchema = z
@@ -12,6 +14,8 @@ const meSchema = z
     name: z.string(),
     avatarUrl: z.string().nullable(),
     createdAt: z.string(),
+    // Access to the admin pages (/api/admin), or null for customers.
+    platformRole: nullablePlatformRoleSchema,
     workspaces: z.array(workspaceSummarySchema),
   })
   .openapi("Me");
@@ -62,6 +66,7 @@ export const sessionRoute = new OpenAPIHono<AuthEnv>()
         },
       },
     });
+    const staff = await getActiveStaff(c.var.userId);
     // Session outlived its user (e.g. deleted) — treat as signed out.
     if (!user) {
       throw new HTTPException(401, { message: "Not signed in" });
@@ -74,6 +79,7 @@ export const sessionRoute = new OpenAPIHono<AuthEnv>()
         name: user.name,
         avatarUrl: user.avatarUrl,
         createdAt: user.createdAt.toISOString(),
+        platformRole: staff?.role ?? null,
         workspaces: user.memberships.map(({ workspace, role }) => ({
           id: workspace.id,
           name: workspace.name,

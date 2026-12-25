@@ -1,22 +1,43 @@
 import { trace } from "@opentelemetry/api";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
+import type { Actor } from "../db/audit";
+import { getActiveStaff } from "../db/staff";
 import { type EffectiveRole, getRole } from "../db/workspaces";
-import { readSession } from "../lib/session";
+import { readSignedInUser } from "../lib/signed-in-user";
 
 export type AuthEnv = { Variables: { userId: string } };
+export type AdminEnv = { Variables: { userId: string; actor: Actor } };
 export type WorkspaceEnv = {
   Variables: { userId: string; workspaceId: string; role: EffectiveRole };
 };
 
 export const requireAuth = createMiddleware<AuthEnv>(async (c, next) => {
-  const userId = await readSession(c);
+  const userId = await readSignedInUser(c);
   if (!userId) {
     throw new HTTPException(401, { message: "Not signed in" });
   }
   c.set("userId", userId);
   // Span attributes only — never metric labels (websitePlan.md §14.6).
   trace.getActiveSpan()?.setAttribute("enduser.id", userId);
+  await next();
+});
+
+// Everything under /api/admin, after requireAuth. Looked up per request, so
+// removing someone from the staff works on their next click. 404, not 403:
+// customers have no reason to know the admin API exists.
+export const requireStaff = createMiddleware<AdminEnv>(async (c, next) => {
+  const actor = await getActiveStaff(c.var.userId);
+  if (!actor) throw new HTTPException(404, { message: "Not found" });
+  c.set("actor", actor);
+  await next();
+});
+
+// Runs after requireStaff.
+export const requireAdmin = createMiddleware<AdminEnv>(async (c, next) => {
+  if (c.var.actor.role !== "ADMIN") {
+    throw new HTTPException(403, { message: "Only an admin can do that" });
+  }
   await next();
 });
 

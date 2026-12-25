@@ -3,11 +3,12 @@ import { swaggerUI } from "@hono/swagger-ui";
 import { OpenAPIHono } from "@hono/zod-openapi";
 import { csrf } from "hono/csrf";
 import { env } from "./lib/env";
-import { requireAuth, requireWorkspace } from "./middleware/auth";
+import { requireAuth, requireStaff, requireWorkspace } from "./middleware/auth";
 import { corsMiddleware } from "./middleware/cors";
 import { errorHandler } from "./middleware/error-handler";
 import { rateLimit } from "./middleware/rate-limit";
 import { requestLog } from "./middleware/request-log";
+import { adminRoute } from "./routes/admin";
 import { facebookAuthRoute } from "./routes/auth/facebook";
 import { instagramAuthRoute } from "./routes/auth/instagram";
 import { linkedinAuthRoute } from "./routes/auth/linkedin";
@@ -63,6 +64,10 @@ app.onError(errorHandler);
 //   trailing /* also matches the path without it. Owner/admin checks are
 //   per-route requireRole().
 // - session only: POST /api/workspaces (create) checks it itself
+// - session + platform staff: /api/admin/*. Managing staff and reading the
+//   audit log also need requireAdmin, per route.
+// "Session" always means a live one whose user isn't revoked
+// (lib/signed-in-user.ts).
 app.route("/health", healthRoute);
 app.use("/api/login/*", rateLimit("login", 20, 60));
 app.route("/api/login", loginRoute);
@@ -83,6 +88,8 @@ app.route("/api/workspaces/:workspaceId/integrations", integrationsRoute);
 app.route("/api/workspaces/:workspaceId/post-groups", postGroupsRoute);
 app.route("/api/workspaces/:workspaceId/posting-limits", postingLimitsRoute);
 app.route("/api/workspaces/:workspaceId/media", mediaRoute);
+app.use("/api/admin/*", requireAuth, requireStaff);
+app.route("/api/admin", adminRoute);
 app.route("/api/webhooks/meta", metaCallbacksRoute);
 app.route("/api/webhooks", webhooksRoute);
 
