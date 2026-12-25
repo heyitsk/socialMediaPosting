@@ -6,6 +6,7 @@ import { CardContent } from "@/components/ui/card";
 const ERROR_MESSAGES: Record<string, string> = {
   login_denied: "Sign-in was cancelled.",
   login_invalid_state: "Sign-in expired or was started in another tab. Please try again.",
+  login_revoked: "This account no longer has access. Contact support to get it back.",
   login_failed: "Something went wrong signing you in. Please try again.",
 };
 
