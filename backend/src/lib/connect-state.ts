@@ -3,7 +3,7 @@ import type { Context } from "hono";
 import { canManageAccounts, getRole } from "../db/workspaces";
 import { env } from "./env";
 import { redis } from "./redis";
-import { readSession } from "./session";
+import { readSignedInUser } from "./signed-in-user";
 
 // Shared start/callback bookkeeping for the platform connect flows
 // (routes/auth/*). The OAuth `state` maps to the user + workspace that
@@ -47,7 +47,7 @@ export async function beginConnect(
   platform: string,
   options: { codeVerifier?: string } = {},
 ): Promise<{ state: string } | { response: Response }> {
-  const userId = await readSession(c);
+  const userId = await readSignedInUser(c);
   if (!userId) {
     return { response: c.redirect(`${env.FRONTEND_URL}/login`) };
   }
@@ -87,7 +87,7 @@ export async function finishConnect(
   // Same browser, same user that started the flow — and still an owner/admin
   // (they could have been removed or demoted, or the workspace deleted, in the
   // few minutes the consent screen was open).
-  const userId = await readSession(c);
+  const userId = await readSignedInUser(c);
   if (userId !== record.userId || !canManageAccounts(await getRole(userId, record.workspaceId))) {
     return fail("invalid_state");
   }

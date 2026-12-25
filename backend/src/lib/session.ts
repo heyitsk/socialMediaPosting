@@ -87,6 +87,35 @@ export async function destroySession(c: Context): Promise<void> {
   deleteCookie(c, COOKIE_NAME, { prefix: "host" });
 }
 
+// Which of these users have a session that hasn't expired, i.e. used the app
+// in the last 7 days without signing out. For the admin pages only: it reads
+// Redis per user. The per-user set can list expired sessions, so each one is
+// checked.
+export async function usersWithSession(userIds: string[]): Promise<Set<string>> {
+  const signedIn = new Set<string>();
+  if (userIds.length === 0) return signedIn;
+
+  const lists = redis.pipeline();
+  for (const id of userIds) lists.smembers(userSessionsKey(id));
+  const candidates = ((await lists.exec()) ?? []).flatMap(([err, hashes], i) => {
+    if (err) throw err;
+    const userId = userIds[i];
+    return userId && (hashes as string[]).length > 0
+      ? [{ userId, keys: (hashes as string[]).map(sessionKey) }]
+      : [];
+  });
+  if (candidates.length === 0) return signedIn;
+
+  const live = redis.pipeline();
+  for (const { keys } of candidates) live.exists(...keys);
+  ((await live.exec()) ?? []).forEach(([err, count], i) => {
+    if (err) throw err;
+    const candidate = candidates[i];
+    if (candidate && (count as number) > 0) signedIn.add(candidate.userId);
+  });
+  return signedIn;
+}
+
 export async function destroyAllSessions(userId: string): Promise<void> {
   const hashes = await redis.smembers(userSessionsKey(userId));
   await redis.del(userSessionsKey(userId), ...hashes.map(sessionKey));

@@ -19,6 +19,7 @@ import {
 } from "../lib/capabilities";
 import { logger } from "../lib/logger";
 import { isVideoType } from "../lib/media-files";
+import { limitRefusals } from "../lib/metrics";
 import {
   AUTO_DELAY_MS,
   type LimitRefusal,
@@ -51,7 +52,6 @@ import {
   youtubeOptionsSchema,
 } from "./post-schemas";
 import { workspaceParamsSchema } from "./workspace-params";
-import { limitRefusals } from "../lib/metrics";
 
 // websitePlan.md §10.6. The composer asks for 2+ minutes; 1 here leaves room
 // for the time spent filling in the form after picking.
@@ -738,6 +738,17 @@ export const postGroupsRoute = new OpenAPIHono<WorkspaceEnv>()
       });
     if (post.status !== "FAILED") throw notFailed();
     if (!canRetry(post)) throw outOfAttempts();
+
+    // The publish worker would cancel it: nothing by a revoked author is sent.
+    const author = await prisma.user.findUnique({
+      where: { id: group.createdByUserId },
+      select: { revokedAt: true },
+    });
+    if (author?.revokedAt) {
+      throw new HTTPException(409, {
+        message: "The person who made this post no longer has access — create it again instead",
+      });
+    }
 
     // A retry is paced like any other send: booked first, refused if the
     // account is paused or has no slot within the hour (websitePlan.md §13.6).

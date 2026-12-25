@@ -1,7 +1,15 @@
 import type { GoogleIdentity } from "../lib/google-login";
 import { prisma } from "./client";
+import { acceptStaffInvite } from "./staff";
 
-// Called on every successful Google sign-in. Matches on Google's `sub`, never
+export class AccountRevokedError extends Error {
+  constructor() {
+    super("account revoked");
+  }
+}
+
+// Called on every successful Google sign-in. Throws AccountRevokedError, with
+// nothing changed, for a revoked account. Matches on Google's `sub`, never
 // on email alone — the one exception is linking a pre-login row that has no
 // googleSub yet (the pre-login seeded user). websitePlan.md §9.4.
 export async function upsertUserFromGoogle(identity: GoogleIdentity) {
@@ -11,6 +19,7 @@ export async function upsertUserFromGoogle(identity: GoogleIdentity) {
     let user = await tx.user.findUnique({ where: { googleSub: identity.sub } });
 
     if (user) {
+      if (user.revokedAt) throw new AccountRevokedError();
       user = await tx.user.update({
         where: { id: user.id },
         data: { ...profile, email: identity.email },
@@ -19,6 +28,7 @@ export async function upsertUserFromGoogle(identity: GoogleIdentity) {
       const unlinked = await tx.user.findFirst({
         where: { email: identity.email, googleSub: null },
       });
+      if (unlinked?.revokedAt) throw new AccountRevokedError();
       user = unlinked
         ? await tx.user.update({
             where: { id: unlinked.id },
@@ -67,6 +77,8 @@ export async function upsertUserFromGoogle(identity: GoogleIdentity) {
         data: { acceptedAt: new Date() },
       });
     }
+
+    await acceptStaffInvite(tx, user);
 
     return user;
   });
