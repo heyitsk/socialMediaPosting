@@ -11,6 +11,7 @@ import {
   SURFACE_FITS,
   VIDEO_MAX_BYTES,
 } from "../lib/capabilities";
+import { pagesApp } from "../lib/linkedin";
 import type { AuthEnv } from "../middleware/auth";
 import { contentKindSchema, mediaTypeSchema, platformSchema } from "./post-schemas";
 
@@ -50,6 +51,8 @@ const capabilitiesSchema = z
     ),
     instagramMaxHashtags: z.number(),
     shortsMaxDurationSeconds: z.number(),
+    // Whether LinkedIn Pages can be connected on this server.
+    linkedInPages: z.boolean(),
   })
   .openapi("Capabilities");
 
@@ -88,6 +91,7 @@ export const capabilitiesRoute = new OpenAPIHono<AuthEnv>().openapi(getCapabilit
       ),
       instagramMaxHashtags: INSTAGRAM_MAX_HASHTAGS,
       shortsMaxDurationSeconds: SHORTS_MAX_DURATION_SECONDS,
+      linkedInPages: pagesApp() !== null,
     },
     200,
   ),

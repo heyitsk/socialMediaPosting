@@ -691,6 +691,7 @@ export function ComposerPage() {
                             {account.connectionMethod === "FACEBOOK_PAGE" &&
                               account.platform === "INSTAGRAM" &&
                               " · via Facebook Page"}
+                            {account.connectionMethod === "LINKEDIN_PAGE" && " · Page"}
                           </span>
                           <span className="block truncate font-medium">{account.accountName}</span>
                           {reason && (

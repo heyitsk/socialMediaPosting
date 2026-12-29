@@ -45,7 +45,8 @@ enum ConnectionMethod {
   FACEBOOK_PAGE
   INSTAGRAM_LOGIN
   THREADS_LOGIN
-  LINKEDIN_LOGIN
+  LINKEDIN_LOGIN // The member's own profile (urn:li:person)
+  LINKEDIN_PAGE // A Page they administer (urn:li:organization)
   YOUTUBE_LOGIN
 }
 

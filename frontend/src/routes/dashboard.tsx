@@ -41,6 +41,13 @@ const CONNECT_ERROR_MESSAGES: Record<string, string> = {
   linkedin_connect_invalid_state: "LinkedIn connection expired — please try again.",
   linkedin_connect_failed: "Failed to connect LinkedIn account.",
   linkedin_connect_forbidden: FORBIDDEN_MESSAGE,
+  linkedin_pages_connect_denied: "LinkedIn Pages connection was cancelled or refused.",
+  linkedin_pages_connect_invalid_state: "LinkedIn Pages connection expired — please try again.",
+  linkedin_pages_connect_failed: "Failed to connect LinkedIn Pages.",
+  linkedin_pages_connect_forbidden: FORBIDDEN_MESSAGE,
+  linkedin_pages_connect_unavailable: "Connecting LinkedIn Pages isn't available yet.",
+  linkedin_pages_connect_no_pages:
+    "You aren't a super admin of any LinkedIn Page. Ask a super admin to give you that role, or have them connect the Page.",
   youtube_connect_denied: "YouTube connection was cancelled.",
   youtube_connect_invalid_state: "YouTube connection expired — please try again.",
   youtube_connect_failed: "Failed to connect YouTube account.",
@@ -78,7 +85,10 @@ function useConnectStatusToast() {
     } else if (connected === "threads") {
       toast.success("Threads account connected.");
     } else if (connected === "linkedin") {
-      toast.success("LinkedIn account connected.");
+      toast.success("LinkedIn profile connected.");
+    } else if (connected === "linkedin_pages") {
+      const count = Number(searchParams.get("count"));
+      toast.success(count > 1 ? `${count} LinkedIn Pages connected.` : "LinkedIn Page connected.");
     } else if (connected === "youtube") {
       toast.success("YouTube channel connected.");
     } else if (error) {
@@ -90,6 +100,7 @@ function useConnectStatusToast() {
         prev.delete("connected");
         prev.delete("error");
         prev.delete("duplicate");
+        prev.delete("count");
         return prev;
       },
       { replace: true },
@@ -131,11 +142,20 @@ const CONNECT_PATH: Partial<Record<string, string>> = {
   YOUTUBE: "/api/auth/youtube",
 };
 
+const LINKEDIN_PAGES_PATH = "/api/auth/linkedin-pages";
+
+function reconnectPath(account: { platform: string; connectionMethod: string }) {
+  return account.connectionMethod === "LINKEDIN_PAGE"
+    ? LINKEDIN_PAGES_PATH
+    : CONNECT_PATH[account.platform];
+}
+
 const CONNECT_OPTIONS = [
   { platform: "FACEBOOK", path: "/api/auth/facebook", label: "Connect / Add Facebook Pages" },
   { platform: "INSTAGRAM", path: "/api/auth/instagram", label: "Connect Instagram" },
   { platform: "THREADS", path: "/api/auth/threads", label: "Connect Threads" },
-  { platform: "LINKEDIN", path: "/api/auth/linkedin", label: "Connect LinkedIn" },
+  { platform: "LINKEDIN", path: "/api/auth/linkedin", label: "Connect LinkedIn profile" },
+  { platform: "LINKEDIN", path: LINKEDIN_PAGES_PATH, label: "Connect / Add LinkedIn Pages" },
   { platform: "YOUTUBE", path: "/api/auth/youtube", label: "Connect YouTube" },
 ];
 
@@ -163,6 +183,20 @@ function ConnectedAccountsSection() {
       return data;
     },
   });
+
+  // Shared with the composer's query of the same key.
+  const { data: capabilities } = useQuery({
+    queryKey: ["capabilities"],
+    staleTime: Number.POSITIVE_INFINITY,
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/capabilities");
+      if (error) throw error;
+      return data;
+    },
+  });
+  const connectOptions = CONNECT_OPTIONS.filter(
+    (option) => option.path !== LINKEDIN_PAGES_PATH || capabilities?.linkedInPages,
+  );
 
   const { byAccount: limits } = usePostingLimits(workspaceId);
 
@@ -281,6 +315,8 @@ function ConnectedAccountsSection() {
                       (account.connectionMethod === "INSTAGRAM_LOGIN"
                         ? "Direct login"
                         : "Connected through a Facebook Page")}
+                    {account.platform === "LINKEDIN" &&
+                      (account.connectionMethod === "LINKEDIN_PAGE" ? "Page" : "Personal profile")}
                     {account.needsReconnect && (
                       <p className="font-medium text-amber-800 dark:text-amber-200">
                         {canManage
@@ -294,11 +330,11 @@ function ConnectedAccountsSection() {
 
                   {canManage && (
                     <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-border pt-4">
-                      {account.needsReconnect && CONNECT_PATH[account.platform] && (
+                      {account.needsReconnect && reconnectPath(account) && (
                         <Button
                           variant="outline"
                           size="sm"
-                          onClick={() => connect(CONNECT_PATH[account.platform]!)}
+                          onClick={() => connect(reconnectPath(account)!)}
                         >
                           <RefreshCw className="size-3.5" aria-hidden="true" />
                           Reconnect
@@ -333,9 +369,9 @@ function ConnectedAccountsSection() {
         </CardHeader>
         {canManage && (
           <CardContent className="grid gap-2">
-            {CONNECT_OPTIONS.map((option) => (
+            {connectOptions.map((option) => (
               <Button
-                key={option.platform}
+                key={option.path}
                 variant="outline"
                 size="sm"
                 className="h-auto justify-start px-3 py-2.5 text-left"

@@ -2,6 +2,7 @@ import type { ConnectedAccount, ConnectionMethod, MediaType, Post } from "@prism
 import { TOKEN_EXPIRY_BUFFER_MS } from "../lib/capabilities";
 import { decrypt } from "../lib/crypto";
 import { env } from "../lib/env";
+import { authorUrn } from "../lib/linkedin";
 import { getFreshYouTubeAccessToken } from "./youtube-token";
 import { tracedFetch } from "../lib/tracing";
 import { n8nDispatchDuration, secondsSince } from "../lib/metrics";
@@ -198,7 +199,7 @@ export function buildLinkedInPayload(
     media_size_bytes: mediaSizes[0] ?? null,
     token: {
       access_token: accessToken,
-      author_urn: `urn:li:person:${connectedAccount.platformAccountId}`,
+      author_urn: authorUrn(connectedAccount),
     },
     callback_url: `${env.PUBLIC_BACKEND_URL}/api/webhooks/n8n-callback`,
   };

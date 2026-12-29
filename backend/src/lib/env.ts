@@ -37,6 +37,12 @@ const envSchema = z.object({
   LINKEDIN_CLIENT_ID: z.string().min(1),
   LINKEDIN_CLIENT_SECRET: z.string().min(1),
 
+  // A second LinkedIn App with only the "Community Management API" product,
+  // for posting as LinkedIn Pages. Optional: Page connections stay off until
+  // both are set, which must wait for LinkedIn's approval.
+  LINKEDIN_PAGES_CLIENT_ID: z.string().optional(),
+  LINKEDIN_PAGES_CLIENT_SECRET: z.string().optional(),
+
   // OAuth 2.0 "Web application" client from a Google Cloud project with the
   // YouTube Data API v3 enabled. See lib/youtube.ts.
   GOOGLE_CLIENT_ID: z.string().min(1),

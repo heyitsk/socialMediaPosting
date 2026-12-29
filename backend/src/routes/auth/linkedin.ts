@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { prisma } from "../../db/client";
 import { beginConnect, connectRedirect, finishConnect } from "../../lib/connect-state";
 import { encrypt } from "../../lib/crypto";
-import { buildAuthUrl, exchangeCodeForToken, fetchProfile } from "../../lib/linkedin";
+import { buildAuthUrl, exchangeCodeForToken, fetchProfile, PROFILE_APP } from "../../lib/linkedin";
 import { logger } from "../../lib/logger";
 
 export const linkedinAuthRoute = new Hono();
@@ -10,7 +10,7 @@ export const linkedinAuthRoute = new Hono();
 linkedinAuthRoute.get("/", async (c) => {
   const started = await beginConnect(c, "linkedin");
   if ("response" in started) return started.response;
-  return c.redirect(buildAuthUrl(started.state));
+  return c.redirect(buildAuthUrl(PROFILE_APP, started.state));
 });
 
 linkedinAuthRoute.get("/callback", async (c) => {
@@ -19,7 +19,7 @@ linkedinAuthRoute.get("/callback", async (c) => {
   const { ctx } = finished;
 
   try {
-    const token = await exchangeCodeForToken(ctx.code);
+    const token = await exchangeCodeForToken(PROFILE_APP, ctx.code);
     const profile = await fetchProfile(token.access_token);
 
     await prisma.connectedAccount.upsert({

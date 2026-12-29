@@ -132,6 +132,14 @@ from_dev LINKEDIN_CLIENT_ID "LinkedIn client ID"
 from_dev LINKEDIN_CLIENT_SECRET "LinkedIn client secret" secret
 
 echo
+echo "== LinkedIn Pages app (optional: the Community Management API app)"
+read -r -p "  Set it up? Only once LinkedIn has approved it. [y/N] " reply
+if [[ "$reply" =~ ^[Yy] ]]; then
+  from_dev LINKEDIN_PAGES_CLIENT_ID "LinkedIn Pages client ID"
+  from_dev LINKEDIN_PAGES_CLIENT_SECRET "LinkedIn Pages client secret" secret
+fi
+
+echo
 echo "== Google: YouTube project"
 from_dev GOOGLE_CLIENT_ID "YouTube OAuth client ID"
 from_dev GOOGLE_CLIENT_SECRET "YouTube OAuth client secret" secret

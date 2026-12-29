@@ -1855,6 +1855,7 @@ export interface components {
             surfaces: components["schemas"]["SurfaceFit"][];
             instagramMaxHashtags: number;
             shortsMaxDurationSeconds: number;
+            linkedInPages: boolean;
         };
         SurfaceFit: {
             /** @enum {string} */
@@ -1917,7 +1918,7 @@ export interface components {
             platform: "FACEBOOK" | "INSTAGRAM" | "THREADS" | "YOUTUBE" | "PINTEREST" | "LINKEDIN";
             accountName: string;
             /** @enum {string} */
-            connectionMethod: "FACEBOOK_PAGE" | "INSTAGRAM_LOGIN" | "THREADS_LOGIN" | "LINKEDIN_LOGIN" | "YOUTUBE_LOGIN";
+            connectionMethod: "FACEBOOK_PAGE" | "INSTAGRAM_LOGIN" | "THREADS_LOGIN" | "LINKEDIN_LOGIN" | "LINKEDIN_PAGE" | "YOUTUBE_LOGIN";
             /** Format: date-time */
             lastRefreshedAt: string | null;
             needsReconnect: boolean;

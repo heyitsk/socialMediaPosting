@@ -37,7 +37,7 @@ export function PrivacyPage() {
         </p>
         <p>
           <strong>When you connect a social account</strong> (Facebook Page, Instagram, Threads,
-          YouTube channel, LinkedIn profile): the account's name and platform ID, and the access
+          YouTube channel, LinkedIn profile or Page): the account's name and platform ID, and the access
           tokens the platform gives us so we can publish on your behalf. Tokens are encrypted at
           rest and are only decrypted at the moment a post is sent.
         </p>

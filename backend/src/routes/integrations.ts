@@ -16,6 +16,7 @@ const connectedAccountSchema = z
       "INSTAGRAM_LOGIN",
       "THREADS_LOGIN",
       "LINKEDIN_LOGIN",
+      "LINKEDIN_PAGE",
       "YOUTUBE_LOGIN",
     ]),
     lastRefreshedAt: z.iso.datetime().nullable(),
