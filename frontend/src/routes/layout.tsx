@@ -1,4 +1,13 @@
-import { Clock3, LayoutDashboard, Menu, PenSquare, Plus, Settings, X } from "lucide-react";
+import {
+  Clock3,
+  LayoutDashboard,
+  Menu,
+  PenSquare,
+  Plus,
+  Settings,
+  ShieldCheck,
+  X,
+} from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import logo from "@/assets/postuploaders-c-badge-1024.png";
@@ -88,6 +97,7 @@ function NavigationLinks({
   workspaceId: string;
   onNavigate?: () => void;
 }) {
+  const { data: me } = useMe();
   return (
     <nav className="flex flex-col gap-1" aria-label="Primary navigation">
       {NAV_ITEMS.map((item) => {
@@ -110,6 +120,12 @@ function NavigationLinks({
         <Plus className="size-4 shrink-0" aria-hidden="true" />
         <span>New workspace</span>
       </NavLink>
+      {me?.platformRole && (
+        <NavLink to="/admin" onClick={onNavigate} className={navLinkClass}>
+          <ShieldCheck className="size-4 shrink-0" aria-hidden="true" />
+          <span>Admin</span>
+        </NavLink>
+      )}
     </nav>
   );
 }

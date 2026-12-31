@@ -7,6 +7,8 @@ const envSchema = z.object({
   DATABASE_URL: z.url(),
   REDIS_HOST: z.string().default("localhost"),
   REDIS_PORT: z.coerce.number().default(6380),
+  // Must match the server's --requirepass (both compose files set it).
+  REDIS_PASSWORD: z.string().min(1),
   TOKEN_ENCRYPTION_KEY_V1: z
     .string()
     .min(1, "TOKEN_ENCRYPTION_KEY_V1 is required (32 random bytes, base64)"),

@@ -1,0 +1,345 @@
+// Production telemetry agent (deploy/docker-compose.prod.yml). Three jobs:
+//   1. container logs (Caddy, n8n, Postgres, Redis, backend) -> Grafana Cloud
+//   2. n8n's traces -> Grafana Cloud
+//   3. a small heartbeat metric, so an alert can tell when this agent stops
+// The backend sends its own traces, metrics and logs directly, so a problem
+// here never takes those down.
+//
+// Everything leaves through one OTLP endpoint, with the same credentials the
+// backend uses (deploy.sh copies just those two values into alloy.env).
+
+logging {
+	level  = "warn"
+	format = "logfmt"
+}
+
+// ---------------------------------------------------------------------------
+// 1. Container logs
+//
+// Read from Docker's json-file logs through a read-only mount, not the Docker
+// socket, which would give this container control of the host. The compose
+// file's `labels` logging option makes Docker write the service name into
+// every line; that is where `service` comes from.
+// ---------------------------------------------------------------------------
+
+local.file_match "containers" {
+	path_targets = [{"__path__" = coalesce(sys.env("CONTAINER_LOG_DIR"), "/var/log/containers") + "/*/*-json.log"}]
+	sync_period  = "10s"
+}
+
+loki.source.file "containers" {
+	targets    = local.file_match.containers.targets
+	forward_to = [loki.process.containers.receiver]
+}
+
+loki.process "containers" {
+	forward_to = [otelcol.receiver.loki.containers.receiver]
+
+	stage.json {
+		expressions = {
+			service = "attrs.\"com.docker.compose.service\"",
+			stream  = "stream",
+			time    = "time",
+			line    = "log",
+		}
+	}
+
+	stage.labels {
+		values = {service = "", stream = ""}
+	}
+
+	// Leaves out this agent's own logs (a failing export would feed itself) and
+	// anything on the host that isn't part of the stack.
+	stage.match {
+		selector = "{service!~\"backend|caddy|n8n|postgres|redis\"}"
+		action   = "drop"
+	}
+
+	stage.timestamp {
+		source = "time"
+		format = "RFC3339Nano"
+	}
+
+	stage.output {
+		source = "line"
+	}
+
+	stage.drop {
+		expression = "^\\s*$"
+	}
+
+	// The backend's logger already sends these lines itself, with trace ids.
+	// What's left is what the logger never sees: crashes, migrations and stray
+	// console output.
+	stage.match {
+		selector = `{service="backend"} |~ "^\\{\"level\":\\d+,"`
+		action   = "drop"
+	}
+
+	// Level, in each service's own format.
+	stage.match {
+		selector = `{service=~"caddy|n8n"} |~ "^\\{"`
+
+		stage.json {
+			expressions = {level = "level"}
+		}
+	}
+
+	stage.match {
+		selector = "{service=\"postgres\"}"
+
+		stage.regex {
+			expression = "\\[\\d+\\] (?:\\S+ )?(?P<level>LOG|INFO|NOTICE|WARNING|ERROR|FATAL|PANIC):"
+		}
+	}
+
+	// Redis marks a warning with "#".
+	stage.match {
+		selector = "{service=\"redis\"}"
+
+		stage.regex {
+			expression = "^\\d+:\\w \\d+ \\w+ \\d+ [\\d:.]+ (?P<level>[.*#-]) "
+		}
+	}
+
+	stage.labels {
+		values = {level = ""}
+	}
+
+	stage.label_drop {
+		values = ["filename"]
+	}
+
+	// Redaction: only the captured part is replaced. Keep in step with the
+	// trace redaction below.
+	stage.replace {
+		expression = "(?i)\\b(?:bearer|basic)\\s+([\\w.~+/=-]{8,})"
+		replace    = "<redacted>"
+	}
+
+	// name=value, name: value, "name":"value" and \"name\":\"value\"
+	stage.replace {
+		expression = "(?i)(?:access_token|refresh_token|id_token|fb_exchange_token|appsecret_proof|signed_request|api_?key|password|[\\w-]*secret)\\\\*[\"']?\\s*[:=]\\s*\\\\*[\"']?([^\\s\"'&\\\\,}\\]]+)"
+		replace    = "<redacted>"
+	}
+
+	// OAuth callbacks and pre-signed S3 links, in URLs only: "code" and "state"
+	// elsewhere are ordinary, useful words.
+	stage.replace {
+		expression = "(?i)[?&](?:code|state|token|x-amz-signature|x-amz-credential|x-amz-security-token)=([^&\\s\"'\\\\]+)"
+		replace    = "<redacted>"
+	}
+
+	// Tokens recognisable by shape: Meta, Instagram, Threads, Google, LinkedIn.
+	stage.replace {
+		expression = "\\b(EAA[A-Za-z0-9]{20,}|IG[A-Za-z0-9_-]{40,}|TH[A-Za-z0-9_-]{40,}|ya29\\.[\\w-]+|1//[\\w-]{20,}|GOCSPX-[\\w-]+|AQ[\\w-]{40,})"
+		replace    = "<redacted>"
+	}
+
+	// Passwords in connection URLs.
+	stage.replace {
+		expression = "://[^/\\s:@]*:([^@\\s/]+)@"
+		replace    = "<redacted>"
+	}
+
+	// Postgres quotes row values (emails, tokens, captions) in error details.
+	stage.replace {
+		expression = "(?:Key \\([^)]*\\)=|Failing row contains )\\((.*)\\)"
+		replace    = "<redacted>"
+	}
+
+	stage.replace {
+		expression = "(?i)password\\s+'([^']+)'"
+		replace    = "<redacted>"
+	}
+}
+
+otelcol.receiver.loki "containers" {
+	output {
+		logs = [otelcol.processor.transform.logs.input]
+	}
+}
+
+// Same service.name and severity_text fields the backend's own logs carry, so
+// one query covers every service.
+otelcol.processor.transform "logs" {
+	error_mode = "ignore"
+
+	log_statements {
+		context    = "log"
+		statements = [
+			`set(resource.attributes["service.name"], Concat(["smposting", attributes["service"]], "-"))`,
+			`set(resource.attributes["deployment.environment.name"], "production")`,
+			`set(attributes["log_source"], "container")`,
+			`replace_pattern(body, "\\s+$", "")`,
+			`set(severity_text, "INFO")`,
+			`set(severity_text, "DEBUG") where attributes["level"] == "debug"`,
+			`set(severity_text, "WARN") where IsMatch(attributes["level"], "^(warn|WARNING|#)$")`,
+			`set(severity_text, "ERROR") where IsMatch(attributes["level"], "^(error|ERROR)$")`,
+			`set(severity_text, "FATAL") where IsMatch(attributes["level"], "^(fatal|panic|dpanic|FATAL|PANIC)$")`,
+			`set(severity_text, "WARN") where attributes["service"] == "backend" and attributes["stream"] == "stderr"`,
+			`set(severity_number, SEVERITY_NUMBER_INFO) where severity_text == "INFO"`,
+			`set(severity_number, SEVERITY_NUMBER_DEBUG) where severity_text == "DEBUG"`,
+			`set(severity_number, SEVERITY_NUMBER_WARN) where severity_text == "WARN"`,
+			`set(severity_number, SEVERITY_NUMBER_ERROR) where severity_text == "ERROR"`,
+			`set(severity_number, SEVERITY_NUMBER_FATAL) where severity_text == "FATAL"`,
+			`delete_matching_keys(attributes, "^(loki\\..*|service|level|stream)$")`,
+		]
+	}
+
+	output {
+		logs = [otelcol.processor.memory_limiter.default.input]
+	}
+}
+
+// ---------------------------------------------------------------------------
+// 2. n8n's traces. Reachable on the Docker network only.
+// ---------------------------------------------------------------------------
+
+otelcol.receiver.otlp "n8n" {
+	http {
+		endpoint = coalesce(sys.env("OTLP_LISTEN"), "0.0.0.0:4318")
+	}
+
+	output {
+		traces = [otelcol.processor.transform.traces.input]
+	}
+}
+
+// A failed node's error can quote the request it made, token included.
+otelcol.processor.transform "traces" {
+	error_mode = "ignore"
+
+	trace_statements {
+		context    = "resource"
+		statements = [`set(attributes["deployment.environment.name"], "production")`]
+	}
+
+	trace_statements {
+		context    = "span"
+		statements = [
+			`replace_all_patterns(attributes, "value", "(?i)\\b(bearer|basic)\\s+[\\w.~+/=-]{8,}", "$1 <redacted>")`,
+			`replace_all_patterns(attributes, "value", "(?i)((access_token|refresh_token|id_token|fb_exchange_token|appsecret_proof|signed_request|api_?key|password|[\\w-]*secret)\\\\*[\"']?\\s*[:=]\\s*\\\\*[\"']?)[^\\s\"'&\\\\,}\\]]+", "$1<redacted>")`,
+			`replace_all_patterns(attributes, "value", "(?i)([?&](code|state|token|x-amz-signature|x-amz-credential|x-amz-security-token)=)[^&\\s\"'\\\\]+", "$1<redacted>")`,
+			`replace_all_patterns(attributes, "value", "\\b(EAA[A-Za-z0-9]{20,}|IG[A-Za-z0-9_-]{40,}|TH[A-Za-z0-9_-]{40,}|ya29\\.[\\w-]+|1//[\\w-]{20,}|GOCSPX-[\\w-]+|AQ[\\w-]{40,})", "<redacted>")`,
+			`replace_pattern(status.message, "(?i)((access_token|refresh_token|id_token|fb_exchange_token|appsecret_proof|signed_request|api_?key|password|[\\w-]*secret)\\\\*[\"']?\\s*[:=]\\s*\\\\*[\"']?)[^\\s\"'&\\\\,}\\]]+", "$1<redacted>")`,
+			`replace_pattern(status.message, "(?i)\\b(bearer|basic)\\s+[\\w.~+/=-]{8,}", "$1 <redacted>")`,
+			`replace_pattern(status.message, "\\b(EAA[A-Za-z0-9]{20,}|IG[A-Za-z0-9_-]{40,}|TH[A-Za-z0-9_-]{40,}|ya29\\.[\\w-]+|1//[\\w-]{20,}|GOCSPX-[\\w-]+|AQ[\\w-]{40,})", "<redacted>")`,
+		]
+	}
+
+	trace_statements {
+		context    = "spanevent"
+		statements = [
+			`replace_all_patterns(attributes, "value", "(?i)\\b(bearer|basic)\\s+[\\w.~+/=-]{8,}", "$1 <redacted>")`,
+			`replace_all_patterns(attributes, "value", "(?i)((access_token|refresh_token|id_token|fb_exchange_token|appsecret_proof|signed_request|api_?key|password|[\\w-]*secret)\\\\*[\"']?\\s*[:=]\\s*\\\\*[\"']?)[^\\s\"'&\\\\,}\\]]+", "$1<redacted>")`,
+			`replace_all_patterns(attributes, "value", "(?i)([?&](code|state|token|x-amz-signature|x-amz-credential|x-amz-security-token)=)[^&\\s\"'\\\\]+", "$1<redacted>")`,
+			`replace_all_patterns(attributes, "value", "\\b(EAA[A-Za-z0-9]{20,}|IG[A-Za-z0-9_-]{40,}|TH[A-Za-z0-9_-]{40,}|ya29\\.[\\w-]+|1//[\\w-]{20,}|GOCSPX-[\\w-]+|AQ[\\w-]{40,})", "<redacted>")`,
+		]
+	}
+
+	output {
+		traces = [otelcol.processor.memory_limiter.default.input]
+	}
+}
+
+// ---------------------------------------------------------------------------
+// 3. Heartbeat. smposting_alloy_log_files is how many container logs are being
+// read: missing means the agent (or its export) is down, 0 means it can't see
+// the logs. Alerted on in observability/alerts/rules.json.
+// ---------------------------------------------------------------------------
+
+prometheus.exporter.self "alloy" { }
+
+prometheus.scrape "alloy" {
+	targets         = prometheus.exporter.self.alloy.targets
+	job_name        = "smposting-alloy"
+	scrape_interval = "60s"
+	forward_to      = [prometheus.relabel.alloy.receiver]
+}
+
+prometheus.relabel "alloy" {
+	forward_to = [otelcol.receiver.prometheus.alloy.receiver]
+
+	rule {
+		source_labels = ["__name__"]
+		regex         = "loki_source_file_files_active_total|alloy_resources_process_resident_memory_bytes"
+		action        = "keep"
+	}
+
+	rule {
+		source_labels = ["__name__"]
+		regex         = "loki_source_file_files_active_total"
+		target_label  = "__name__"
+		replacement   = "smposting_alloy_log_files"
+	}
+
+	rule {
+		source_labels = ["__name__"]
+		regex         = "alloy_resources_process_resident_memory_bytes"
+		target_label  = "__name__"
+		replacement   = "smposting_alloy_memory_bytes"
+	}
+
+	rule {
+		target_label = "job"
+		replacement  = "smposting-alloy"
+	}
+
+	// Would otherwise be the container id: a new series on every deploy.
+	rule {
+		target_label = "instance"
+		replacement  = "production"
+	}
+}
+
+otelcol.receiver.prometheus "alloy" {
+	output {
+		metrics = [otelcol.processor.memory_limiter.default.input]
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Export
+// ---------------------------------------------------------------------------
+
+// Refuses new data before the container's 300 MB limit gets it killed.
+otelcol.processor.memory_limiter "default" {
+	check_interval = "1s"
+	limit          = "220MiB"
+	spike_limit    = "40MiB"
+
+	output {
+		logs    = [otelcol.processor.batch.default.input]
+		metrics = [otelcol.processor.batch.default.input]
+		traces  = [otelcol.processor.batch.default.input]
+	}
+}
+
+otelcol.processor.batch "default" {
+	timeout             = "5s"
+	send_batch_size     = 1000
+	send_batch_max_size = 2000
+
+	output {
+		logs    = [otelcol.exporter.otlphttp.grafana.input]
+		metrics = [otelcol.exporter.otlphttp.grafana.input]
+		traces  = [otelcol.exporter.otlphttp.grafana.input]
+	}
+}
+
+// Retries for up to 5 minutes when Grafana Cloud is unreachable. Without an
+// endpoint (telemetry off) it points at a closed port, so the agent still
+// starts and a deploy doesn't fail over it.
+otelcol.exporter.otlphttp "grafana" {
+	client {
+		endpoint = coalesce(sys.env("OTEL_EXPORTER_OTLP_ENDPOINT"), "http://127.0.0.1:9")
+		headers  = {
+			"Authorization" = string.trim_prefix(sys.env("OTEL_EXPORTER_OTLP_HEADERS"), "Authorization="),
+		}
+	}
+
+	sending_queue {
+		queue_size = 200
+	}
+}

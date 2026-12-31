@@ -1677,6 +1677,21 @@ New dependencies: backend `@opentelemetry/api`, `@opentelemetry/sdk-node`, `@ope
   5. Set up the Loki ↔ Tempo trace links by hand.
   6. Fire a test alert to confirm email delivery.
 
+### 14.11.8 Service-level observability (Dec 24, 2026)
+
+Until now production only saw the backend's side: n8n tracing was on in dev but missing from `deploy/docker-compose.prod.yml`, and the Postgres, Redis, n8n and Caddy logs stayed on the server.
+
+- **Grafana Alloy** (`infra/alloy/config.alloy`, `alloy` service in the production compose file) ships every container's logs and n8n's traces to Grafana Cloud. The backend still exports directly, so an Alloy failure doesn't touch its telemetry.
+  - Logs are read from Docker's json-file logs through a read-only mount, not the Docker socket. The `labels` logging option writes the compose service name into each line. The mounted folder also holds each container's config, environment values included, so treat the Alloy container as trusted.
+  - Log lines arrive as `service_name="smposting-<service>"` with `severity_text`, like the backend's own. The backend's logger lines are dropped here (it already sends them); its crashes and stray console output are kept.
+  - Tokens, secrets, OAuth `code`/`state`, URL passwords and Postgres row values are redacted from logs, and tokens and secrets from n8n spans. This is pattern matching: a secret in an unfamiliar format, or a caption quoted in an error, can still get through.
+  - Limits: 300 MB memory, half a CPU. Measured about 73 MB while reading 60,000 lines.
+  - `deploy.sh` copies the OTLP endpoint and header from `backend.env` to `alloy.env`, so there is no extra token to manage.
+- **n8n** logs JSON in production (`N8N_LOG_FORMAT=json`), so its lines carry a level.
+- **Backend:** Redis and BullMQ connection errors go through the logger (`lib/redis-errors.ts`, one line per client and error every 30 s), and direct Redis commands get a span with the command name only, never the key (`lib/redis.ts`).
+- **`GET /health/ready`** checks Postgres, Redis and n8n, and answers 503 naming the one that's down. `/health` stays a pure liveness check.
+- **Dashboard and alert:** a Services section on the Production dashboard, and "Service logs stopped reaching Grafana". Load both only after the deploy, or the alert fires straight away.
+
 ### 14.12 Risks
 
 - **OTel under Bun is not officially supported.** The SDK and the library-driven instrumentations work, per several 2026 guides, but that's community experience, not a guarantee. Step 1 is a spike for this reason.

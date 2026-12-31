@@ -8,6 +8,7 @@
 # 2. Writes deploy/.env and deploy/backend.env from SSM Parameter Store:
 #      /smposting/prod/compose/<NAME>  -> .env         (${VAR}s in the compose file)
 #      /smposting/prod/backend/<NAME>  -> backend.env  (the backend's app config)
+#    and deploy/alloy.env with just the Grafana Cloud endpoint and token.
 # 3. Builds the images and (re)starts the stack, waiting until it's healthy.
 #
 # Needs: git, docker compose, aws CLI, jq, and an instance role that can read
@@ -65,6 +66,11 @@ write_env_file "$SSM_PREFIX/compose" "$DEPLOY_DIR/.env"
 write_env_file "$SSM_PREFIX/backend" "$DEPLOY_DIR/backend.env"
 # Tags the backend's telemetry with the commit it's running.
 echo "OTEL_RESOURCE_ATTRIBUTES='service.version=$sha'" >>"$DEPLOY_DIR/backend.env"
+# Alloy sends to the same Grafana Cloud stack as the backend, and gets nothing
+# else from its env file. Empty while telemetry isn't set up.
+grep -E '^OTEL_EXPORTER_OTLP_(ENDPOINT|HEADERS)=' "$DEPLOY_DIR/backend.env" >"$DEPLOY_DIR/alloy.env" ||
+  log "warning: no Grafana Cloud credentials; logs and n8n traces won't be sent"
+echo "ALLOY_CONFIG_HASH='$(sha256sum "$REPO_DIR/infra/alloy/config.alloy" | cut -d' ' -f1)'" >>"$DEPLOY_DIR/.env"
 
 if [[ "$env_only" == true ]]; then
   log "env files written; stack not restarted"

@@ -2,6 +2,12 @@ import { useEffect } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation, useParams } from "react-router";
 import { rememberWorkspace, useMe, useWorkspaceId } from "@/lib/session";
 import { setTelemetryUser, trackView } from "@/lib/telemetry";
+import { AdminAuditLogPage } from "@/routes/admin/audit-log";
+import { AdminLayout, RequireAdmin } from "@/routes/admin/layout";
+import { AdminStaffPage } from "@/routes/admin/staff";
+import { AdminUsersPage } from "@/routes/admin/users";
+import { AdminWorkspacePage } from "@/routes/admin/workspace";
+import { AdminWorkspacesPage } from "@/routes/admin/workspaces";
 import { ComposerPage } from "@/routes/composer";
 import { DashboardPage } from "@/routes/dashboard";
 import { DataDeletionPage } from "@/routes/data-deletion";
@@ -91,6 +97,15 @@ export function App() {
           </Route>
           <Route path="workspaces/new" element={<NewWorkspacePage />} />
           <Route path="profile" element={<ProfilePage />} />
+          <Route path="admin" element={<AdminLayout />}>
+            <Route index element={<AdminUsersPage />} />
+            <Route path="workspaces" element={<AdminWorkspacesPage />} />
+            <Route path="workspaces/:workspaceId" element={<AdminWorkspacePage />} />
+            <Route element={<RequireAdmin />}>
+              <Route path="staff" element={<AdminStaffPage />} />
+              <Route path="audit-log" element={<AdminAuditLogPage />} />
+            </Route>
+          </Route>
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

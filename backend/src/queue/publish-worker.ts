@@ -4,6 +4,7 @@ import { isPostablePlatform, reconnectReason } from "../lib/capabilities";
 import { logger } from "../lib/logger";
 import { postsDeadlineHits, postsDispatched } from "../lib/metrics";
 import { pausedFailureMessage } from "../lib/posting-limits";
+import { logRedisErrors } from "../lib/redis-errors";
 import { withRootSpan } from "../lib/tracing";
 import { mediaForDispatch } from "../service/media";
 import { dispatchPost } from "../service/n8n";
@@ -11,6 +12,7 @@ import {
   markTargetCancelled,
   markTargetFailed,
   markTargetProcessing,
+  markUnsentCancelled,
 } from "../service/post-groups";
 import { activeCooldown, bookedSlotAt, releaseSlot } from "../service/posting-limits";
 import { redisConnection } from "./connection";
@@ -47,6 +49,7 @@ export async function publish(job: Job<PublishJobData>, token?: string): Promise
     where: { id: postId },
     include: {
       connectedAccount: true,
+      createdBy: { select: { revokedAt: true } },
       group: {
         include: {
           workspace: { select: { deletedAt: true } },
@@ -80,6 +83,16 @@ export async function publish(job: Job<PublishJobData>, token?: string): Promise
       await releaseSlot(prisma, postId, attempt);
     }
   };
+
+  // The author's account was revoked (service/user-revocation.ts). Revoking
+  // cancels their posts, but one saved while it ran only gets caught here.
+  const cancelForRevokedAuthor = async () => {
+    if (await markUnsentCancelled(postId, attempt)) await releaseSlot(prisma, postId, attempt);
+  };
+  if (post.createdBy.revokedAt) {
+    await cancelForRevokedAuthor();
+    return;
+  }
 
   // Cancelling only stops targets not yet sent — a manual retry of one that
   // failed before the cancel still goes out.
@@ -167,10 +180,16 @@ export async function publish(job: Job<PublishJobData>, token?: string): Promise
   // Stamped before the call, not after: if the process dies mid-call, the
   // reconciler then treats the target as sent and fails it at its deadline
   // rather than sending it a second time.
-  await prisma.post.updateMany({
-    where: { id: postId, attempt },
+  // Checks the author again in the same statement: once a revoke has
+  // committed, nothing of theirs gets past this point.
+  const stamped = await prisma.post.updateMany({
+    where: { id: postId, attempt, createdBy: { revokedAt: null } },
     data: { dispatchedAt: new Date() },
   });
+  if (stamped.count === 0) {
+    await cancelForRevokedAuthor();
+    return;
+  }
 
   try {
     // Uploaded media gets freshly signed S3 URLs on every attempt.
@@ -221,6 +240,7 @@ export function startPublishWorker(): Worker<PublishJobData> {
     },
     { connection: redisConnection(), concurrency: CONCURRENCY, telemetry },
   );
+  logRedisErrors(worker, `worker:${worker.name}`);
   worker.on("failed", (job, err) => logger.error({ jobId: job?.id, err }, "publish job crashed"));
   return worker;
 }

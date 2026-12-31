@@ -13,11 +13,21 @@ services:
       - smposting_postgres_data:/var/lib/postgresql
 
   redis:
-    image: redis:8.0
+    # Pinned to a patch release and digest. 8.0 is end-of-life and has unpatched
+    # RCE CVEs. To update, take the new tag's digest from
+    # `docker buildx imagetools inspect redis:<tag>` and change both
+    # this file and deploy/docker-compose.prod.yml.
+    image: redis:8.2.13@sha256:af882a19a8c1a631440473ac3442aa399d0c3440a8f2634e74f3e8926d8038a8
     container_name: smposting-redis
     restart: unless-stopped
+    command:
+      - redis-server
+      - --requirepass
+      - ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+      - --protected-mode
+      - "yes"
     ports:
-      - "6380:6379"
+      - "127.0.0.1:6380:6379"
     volumes:
       - smposting_redis_data:/data
 
@@ -43,7 +53,7 @@ services:
       WEBHOOK_URL: http://localhost:5678
       # Must match backend's N8N_CALLBACK_SECRET — referenced by the
       # "Send Callback"/"Send Error Callback" nodes in each poster workflow.
-      CALLBACK_SECRET: 10eae92593ffa51821599943e5cc48f52a96a0666f39f6e46e1976321f12b1b2
+      CALLBACK_SECRET: ${N8N_CALLBACK_SECRET:?}
       # n8n blocks {{ $env.* }} access in node expressions by default (security
       # hardening) — required here since our callback nodes read $env.CALLBACK_SECRET.
       N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"

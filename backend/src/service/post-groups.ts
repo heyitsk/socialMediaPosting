@@ -40,7 +40,7 @@ async function recomputeGroupStatus(tx: Tx, groupId: string): Promise<void> {
 // cancelled targets become no-ops. Returns whether it applied.
 async function transitionTarget(
   postId: string,
-  apply: (post: { status: PostStatus; attempt: number }) => boolean,
+  apply: (post: { status: PostStatus; attempt: number; dispatchedAt: Date | null }) => boolean,
   next: PostStatus,
   log?: {
     platform: Platform;
@@ -59,6 +59,7 @@ async function transitionTarget(
       select: {
         status: true,
         attempt: true,
+        dispatchedAt: true,
         mediaType: true,
         connectedAccount: { select: { platform: true } },
       },
@@ -135,6 +136,20 @@ export function markTargetFailed(
 
 export function markTargetCancelled(postId: string): Promise<boolean> {
   return transitionTarget(postId, (post) => post.status === "SCHEDULED", "CANCELLED");
+}
+
+// Cancels a target that hasn't been handed to n8n. Wider than
+// markTargetCancelled: a "post now" target waiting for its media to render is
+// already PROCESSING although nothing has been sent. `attempt` must match, so
+// a stale job can't cancel a newer retry.
+export function markUnsentCancelled(postId: string, attempt: number): Promise<boolean> {
+  return transitionTarget(
+    postId,
+    (post) =>
+      post.attempt === attempt &&
+      (post.status === "SCHEDULED" || (post.status === "PROCESSING" && post.dispatchedAt === null)),
+    "CANCELLED",
+  );
 }
 
 // Sends per target, the first one included — so 4 manual retries.

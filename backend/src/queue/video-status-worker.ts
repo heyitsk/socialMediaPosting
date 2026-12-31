@@ -6,6 +6,7 @@ import { getVideoStatus as getFacebookVideoStatus } from "../lib/facebook";
 import { getVideoStatus as getLinkedInVideoStatus } from "../lib/linkedin";
 import { logger } from "../lib/logger";
 import { isAccountAccessError } from "../lib/platform-error";
+import { logRedisErrors } from "../lib/redis-errors";
 import { getVideoStatus as getYouTubeVideoStatus } from "../lib/youtube";
 import { pauseForLimitError } from "../service/limit-pauses";
 import { markTargetFailed, markTargetPublished } from "../service/post-groups";
@@ -190,6 +191,7 @@ export function startVideoStatusWorker(): Worker<VideoStatusJobData> {
     settings: { backoffStrategy: pollBackoffStrategy },
     telemetry,
   });
+  logRedisErrors(worker, `worker:${worker.name}`);
   worker.on("failed", (job, err) => void onVideoPollFailed(job, err));
   return worker;
 }
