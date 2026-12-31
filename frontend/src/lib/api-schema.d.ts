@@ -1839,7 +1839,7 @@ export interface components {
         Capabilities: {
             platforms: {
                 /** @enum {string} */
-                platform: "FACEBOOK" | "INSTAGRAM" | "THREADS" | "YOUTUBE" | "PINTEREST" | "LINKEDIN";
+                platform: "FACEBOOK" | "INSTAGRAM" | "THREADS" | "YOUTUBE" | "PINTEREST" | "LINKEDIN" | "GOOGLE_BUSINESS";
                 captionLimit: number;
                 carousel: {
                     min: number;
@@ -1858,7 +1858,7 @@ export interface components {
         };
         SurfaceFit: {
             /** @enum {string} */
-            platform: "FACEBOOK" | "INSTAGRAM" | "THREADS" | "YOUTUBE" | "PINTEREST" | "LINKEDIN";
+            platform: "FACEBOOK" | "INSTAGRAM" | "THREADS" | "YOUTUBE" | "PINTEREST" | "LINKEDIN" | "GOOGLE_BUSINESS";
             /** @enum {string} */
             mediaType: "TEXT" | "IMAGE" | "VIDEO" | "CAROUSEL" | "REELS" | "STORIES" | "SHORTS";
             display: {
@@ -1914,10 +1914,10 @@ export interface components {
         ConnectedAccountSummary: {
             id: string;
             /** @enum {string} */
-            platform: "FACEBOOK" | "INSTAGRAM" | "THREADS" | "YOUTUBE" | "PINTEREST" | "LINKEDIN";
+            platform: "FACEBOOK" | "INSTAGRAM" | "THREADS" | "YOUTUBE" | "PINTEREST" | "LINKEDIN" | "GOOGLE_BUSINESS";
             accountName: string;
             /** @enum {string} */
-            connectionMethod: "FACEBOOK_PAGE" | "INSTAGRAM_LOGIN" | "THREADS_LOGIN" | "LINKEDIN_LOGIN" | "YOUTUBE_LOGIN";
+            connectionMethod: "FACEBOOK_PAGE" | "INSTAGRAM_LOGIN" | "THREADS_LOGIN" | "LINKEDIN_LOGIN" | "YOUTUBE_LOGIN" | "GOOGLE_BUSINESS_LOGIN";
             /** Format: date-time */
             lastRefreshedAt: string | null;
             needsReconnect: boolean;
@@ -1952,7 +1952,7 @@ export interface components {
             id: string;
             connectedAccountId: string;
             /** @enum {string} */
-            platform: "FACEBOOK" | "INSTAGRAM" | "THREADS" | "YOUTUBE" | "PINTEREST" | "LINKEDIN";
+            platform: "FACEBOOK" | "INSTAGRAM" | "THREADS" | "YOUTUBE" | "PINTEREST" | "LINKEDIN" | "GOOGLE_BUSINESS";
             accountName: string;
             /** @enum {string} */
             mediaType: "TEXT" | "IMAGE" | "VIDEO" | "CAROUSEL" | "REELS" | "STORIES" | "SHORTS";
@@ -2035,7 +2035,7 @@ export interface components {
         PostingLimit: {
             connectedAccountId: string;
             /** @enum {string} */
-            platform: "FACEBOOK" | "INSTAGRAM" | "THREADS" | "YOUTUBE" | "PINTEREST" | "LINKEDIN";
+            platform: "FACEBOOK" | "INSTAGRAM" | "THREADS" | "YOUTUBE" | "PINTEREST" | "LINKEDIN" | "GOOGLE_BUSINESS";
             /** @enum {string} */
             unit: "posts" | "calls";
             used: number;
@@ -2146,7 +2146,7 @@ export interface components {
             createdAt: string;
             owner: components["schemas"]["AdminPerson"];
             memberCount: number;
-            platforms: ("FACEBOOK" | "INSTAGRAM" | "THREADS" | "YOUTUBE" | "PINTEREST" | "LINKEDIN")[];
+            platforms: ("FACEBOOK" | "INSTAGRAM" | "THREADS" | "YOUTUBE" | "PINTEREST" | "LINKEDIN" | "GOOGLE_BUSINESS")[];
         };
         AdminWorkspaceDetail: {
             id: string;
@@ -2163,7 +2163,7 @@ export interface components {
             accounts: {
                 id: string;
                 /** @enum {string} */
-                platform: "FACEBOOK" | "INSTAGRAM" | "THREADS" | "YOUTUBE" | "PINTEREST" | "LINKEDIN";
+                platform: "FACEBOOK" | "INSTAGRAM" | "THREADS" | "YOUTUBE" | "PINTEREST" | "LINKEDIN" | "GOOGLE_BUSINESS";
                 accountName: string;
             }[];
             limits: components["schemas"]["PostingLimit"][];

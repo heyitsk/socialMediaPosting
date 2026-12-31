@@ -19,6 +19,7 @@ export const PLATFORM_LABELS: Record<Platform, string> = {
   LINKEDIN: "LinkedIn",
   YOUTUBE: "YouTube",
   PINTEREST: "Pinterest",
+  GOOGLE_BUSINESS: "Google Business Profile",
 };
 
 export const CONTENT_KINDS: { kind: ContentKind; label: string; description: string }[] = [

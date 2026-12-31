@@ -18,6 +18,7 @@ export const platformSchema = z.enum([
   "YOUTUBE",
   "PINTEREST",
   "LINKEDIN",
+  "GOOGLE_BUSINESS",
 ]);
 
 export const mediaTypeSchema = z.enum([

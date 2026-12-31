@@ -4,12 +4,13 @@ import { prisma } from "../db/client";
 import { reconnectReason } from "../lib/capabilities";
 import { requireRole, type WorkspaceEnv } from "../middleware/auth";
 import { disconnectedAccountData } from "../service/connected-accounts";
+import { platformSchema } from "./post-schemas";
 import { workspaceParamsSchema } from "./workspace-params";
 
 const connectedAccountSchema = z
   .object({
     id: z.string(),
-    platform: z.enum(["FACEBOOK", "INSTAGRAM", "THREADS", "YOUTUBE", "PINTEREST", "LINKEDIN"]),
+    platform: platformSchema,
     accountName: z.string(),
     connectionMethod: z.enum([
       "FACEBOOK_PAGE",
@@ -17,6 +18,7 @@ const connectedAccountSchema = z
       "THREADS_LOGIN",
       "LINKEDIN_LOGIN",
       "YOUTUBE_LOGIN",
+      "GOOGLE_BUSINESS_LOGIN",
     ]),
     lastRefreshedAt: z.iso.datetime().nullable(),
     // See reconnectReason (lib/capabilities.ts) — surfaces the Reconnect

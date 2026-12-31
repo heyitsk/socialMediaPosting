@@ -14,6 +14,7 @@ enum Platform {
   YOUTUBE
   PINTEREST
   LINKEDIN
+  GOOGLE_BUSINESS
 }
 
 // Drives refresh-job branching instead of scattering per-platform `if`s
@@ -47,6 +48,7 @@ enum ConnectionMethod {
   THREADS_LOGIN
   LINKEDIN_LOGIN
   YOUTUBE_LOGIN
+  GOOGLE_BUSINESS_LOGIN
 }
 
 // Owner is not a role — it's Workspace.ownerUserId, so there's exactly one
@@ -61,6 +63,15 @@ enum WorkspaceRole {
 enum PlatformRole {
   ADMIN // Manages staff, reads the audit log, can undo any revoke
   STAFF // Sees every workspace, revokes and un-revokes normal users
+}
+
+// Who made a decision about a business, at the time. Spelled out because
+// "ADMIN" exists in both WorkspaceRole and PlatformRole.
+enum AuditActorRole {
+  WORKSPACE_OWNER
+  WORKSPACE_ADMIN
+  PLATFORM_STAFF
+  PLATFORM_ADMIN
 }
 
 enum PostStatus {
@@ -150,6 +161,10 @@ model User {
   postGroups      PostGroup[]
   mediaAssets     MediaAsset[]
 
+  confirmedBusinessFacts BusinessFact[] @relation("BusinessFactConfirmedBy")
+  confirmedBusinessPins  BusinessFact[] @relation("BusinessFactPinConfirmedBy")
+  createdKeywordPlans    KeywordPlan[]
+
   @@map("users")
 }
 
@@ -177,6 +192,8 @@ model Workspace {
   posts             Post[]
   postGroups        PostGroup[]
   mediaAssets       MediaAsset[]
+
+  gbpLocations GbpLocation[]
 
   @@map("workspaces")
 }
@@ -252,7 +269,8 @@ model ConnectedAccount {
   // FACEBOOK_PAGE rows, and only for connections made after it was added.
   metaUserId String? @map("meta_user_id")
 
-  posts Post[]
+  posts        Post[]
+  gbpLocations GbpLocation[]
 
   // Facebook-Page-linked and standalone-Instagram-Login flows can both
   // resolve to the SAME platformAccountId for the same physical Instagram
@@ -538,4 +556,178 @@ model AdminAuditLog {
   @@index([createdAt])
   @@index([targetUserId, createdAt])
   @@map("admin_audit_logs")
+}
+
+// What Google says about a business. Google content may be kept for 30 days at
+// most, so everything from `name` to `longitude` is replaced on each sync and
+// blanked on disconnect or when syncing stops working. The row itself stays:
+// facts, services and plans point at it. v2SchemaDesign.md §3-5.
+model GbpLocation {
+  id                 String           @id @default(uuid())
+  workspaceId        String           @map("workspace_id")
+  workspace          Workspace        @relation(fields: [workspaceId], references: [id])
+  // Changes when the owner reconnects through another Google login.
+  connectedAccountId String           @map("connected_account_id")
+  connectedAccount   ConnectedAccount @relation(fields: [connectedAccountId], references: [id])
+  // Google's resource name, "locations/123". Kept after a disconnect so a
+  // reconnect finds this row again.
+  googleLocationId   String           @map("google_location_id")
+
+  name               String?
+  phone              String?
+  website            String?
+  address            Json?
+  hours              Json?
+  categories         Json?
+  services           Json?
+  description        String?
+  // Often missing: Google only returns a pin the owner set by hand.
+  latitude           Float?
+  longitude          Float?
+  // Whether edits made through the API can go live.
+  hasVoiceOfMerchant Boolean? @map("has_voice_of_merchant")
+
+  // Fields where the owner chose "Keep mine". A field leaves the list when
+  // Google's value for it changes again.
+  dismissedFields String[]  @default([]) @map("dismissed_fields")
+  lastSyncedAt    DateTime? @map("last_synced_at")
+  // Set together with ConnectedAccount.disconnectedAt, and when the workspace
+  // is deleted. Repeated here because a partial unique index in SQL needs it:
+  // a location is connected in one workspace at a time.
+  disconnectedAt  DateTime? @map("disconnected_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  businessFact     BusinessFact?
+  businessServices BusinessService[]
+  keywordPlans     KeywordPlan[]
+
+  @@unique([workspaceId, googleLocationId])
+  @@index([connectedAccountId])
+  @@index([lastSyncedAt])
+  @@map("gbp_locations")
+}
+
+// What a person confirmed about a business: the owner or a workspace admin, or
+// staff for the pin. Never filled from Google without someone confirming it.
+// A null field is a missing fact.
+model BusinessFact {
+  id            String      @id @default(uuid())
+  gbpLocationId String      @unique @map("gbp_location_id")
+  gbpLocation   GbpLocation @relation(fields: [gbpLocationId], references: [id])
+
+  name         String?
+  phone        String?
+  website      String?
+  address      Json?
+  hours        Json?
+  categories   Json?
+  description  String?
+  currentOffer String?   @map("current_offer")
+  offerEndsAt  DateTime? @map("offer_ends_at")
+
+  // Set only by the owner's (or a workspace admin's) confirmation. Keywords
+  // need this, not just a row: the pin step can create the row first.
+  confirmedAt       DateTime? @map("confirmed_at")
+  confirmedByUserId String?   @map("confirmed_by_user_id")
+  confirmedBy       User?     @relation("BusinessFactConfirmedBy", fields: [confirmedByUserId], references: [id])
+
+  // Staff only: never shown to or accepted from the owner. A CHECK in SQL keeps
+  // both coordinates and pinConfirmedAt all set or all null.
+  latitude             Float?
+  longitude            Float?
+  pinConfirmedAt       DateTime? @map("pin_confirmed_at")
+  pinConfirmedByUserId String?   @map("pin_confirmed_by_user_id")
+  pinConfirmedBy       User?     @relation("BusinessFactPinConfirmedBy", fields: [pinConfirmedByUserId], references: [id])
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("business_facts")
+}
+
+// A confirmed service. Never deleted, because keywords point at it. A rename
+// on Google is one service removed and another added.
+model BusinessService {
+  id            String      @id @default(uuid())
+  gbpLocationId String      @map("gbp_location_id")
+  gbpLocation   GbpLocation @relation(fields: [gbpLocationId], references: [id])
+  name          String
+  // Both set or both null (CHECK in SQL).
+  price         Decimal?    @db.Decimal(12, 2)
+  currency      String?
+  createdAt     DateTime    @default(now()) @map("created_at")
+  removedAt     DateTime?   @map("removed_at")
+
+  keywords Keyword[]
+
+  @@index([gbpLocationId])
+  @@map("business_services")
+}
+
+// Staff's keywords for a location. Every change is a new plan and old ones
+// stay. The current one has no supersededAt; a partial unique index in SQL
+// allows one per location.
+model KeywordPlan {
+  id              String      @id @default(uuid())
+  gbpLocationId   String      @map("gbp_location_id")
+  gbpLocation     GbpLocation @relation(fields: [gbpLocationId], references: [id])
+  version         Int
+  createdByUserId String?     @map("created_by_user_id")
+  createdBy       User?       @relation(fields: [createdByUserId], references: [id])
+  createdAt       DateTime    @default(now()) @map("created_at")
+  supersededAt    DateTime?   @map("superseded_at")
+  // Confirmed facts or services changed since staff last looked at the plan.
+  reviewNeededAt  DateTime?   @map("review_needed_at")
+
+  keywords Keyword[]
+
+  @@unique([gbpLocationId, version])
+  @@map("keyword_plans")
+}
+
+// Always 5 per plan. SQL allows at most 5 (position is 1 to 5 and unique); the
+// backend checks there are not fewer.
+model Keyword {
+  id            String           @id @default(uuid())
+  keywordPlanId String           @map("keyword_plan_id")
+  keywordPlan   KeywordPlan      @relation(fields: [keywordPlanId], references: [id])
+  position      Int
+  // Stored trimmed and lowercased (CHECK in SQL), so duplicates are caught.
+  phrase        String
+  // Null when the keyword is about the business in general.
+  serviceId     String?          @map("service_id")
+  service       BusinessService? @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+
+  @@unique([keywordPlanId, position])
+  @@unique([keywordPlanId, phrase])
+  @@index([serviceId])
+  @@map("keywords")
+}
+
+// Decisions people made about a business. AdminAuditLog is for admin and staff
+// actions on people. Rows are only ever inserted, in the same transaction as
+// the change they describe, and ids are plain, not relations. Rows are kept for
+// good, so never store a Google value nobody confirmed.
+model AuditEvent {
+  id            String         @id @default(uuid())
+  workspaceId   String         @map("workspace_id")
+  gbpLocationId String         @map("gbp_location_id")
+  actorUserId   String         @map("actor_user_id")
+  actorEmail    String         @map("actor_email")
+  // At the time, not now.
+  actorRole     AuditActorRole @map("actor_role")
+  // "plan.replace", "fact.update", "fact.keep_mine", ...
+  action        String
+  // Model name and id of the row that changed.
+  targetType    String         @map("target_type")
+  targetId      String         @map("target_id")
+  // Changed fields only. The old row's id if it survives, its old value if it
+  // was overwritten.
+  before        Json?
+  after         Json?
+  createdAt     DateTime       @default(now()) @map("created_at")
+
+  @@index([gbpLocationId, createdAt])
+  @@index([workspaceId, createdAt])
+  @@map("audit_events")
 }
